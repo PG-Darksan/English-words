@@ -358,6 +358,9 @@
     els.qLevel.dataset.level = q.item.level;
     els.progress.textContent = `${session.currentIdx + 1} / ${total}`;
     els.word.textContent = q.item.word;
+    if (els.speakWordBtn) {
+      els.speakWordBtn.disabled = !app.isSpeechSupported();
+    }
 
     els.choices.textContent = '';
     q.choices.forEach((choice, idx) => {
@@ -383,6 +386,8 @@
     els.feedback.className = 'quiz-feedback';
     els.nextBtn.hidden = true;
     els.nextBtn.textContent = session.currentIdx + 1 >= total ? '結果を見る' : '次の問題';
+
+    app.speakAutoWord(q.item.word, 'quiz-prompt', els.speakWordBtn);
   }
 
   function handleChoiceClick(choiceIndex) {
@@ -434,6 +439,7 @@
   function handleNextOrFinish() {
     const session = ui.session;
     if (!session) return;
+    app.stopSharedSpeech();
 
     if (session.currentIdx + 1 < session.questions.length) {
       session.currentIdx += 1;
@@ -685,10 +691,25 @@
     els.nextBtn.addEventListener('click', handleNextOrFinish);
 
     els.abortBtn.addEventListener('click', () => {
+      app.stopSharedSpeech();
       ui.session = null;
       showQuizScreen('setup');
       syncSetupLimits();
     });
+
+    if (els.speakWordBtn) {
+      els.speakWordBtn.addEventListener('click', () => {
+        const session = ui.session;
+        if (!session) return;
+        const q = session.questions[session.currentIdx];
+        if (!q) return;
+        app.speakSingle(q.item.word, {
+          lang: 'en-US',
+          sourceId: 'quiz-prompt',
+          button: els.speakWordBtn,
+        });
+      });
+    }
 
     els.backSetupBtn.addEventListener('click', () => {
       ui.session = null;
@@ -763,6 +784,7 @@
       qLevel: document.getElementById('quiz-q-level'),
       progress: document.getElementById('quiz-progress'),
       word: document.getElementById('quiz-word'),
+      speakWordBtn: document.getElementById('quiz-speak-word-btn'),
       choices: document.getElementById('quiz-choices'),
       feedback: document.getElementById('quiz-feedback'),
       feedbackTitle: document.getElementById('quiz-feedback-title'),

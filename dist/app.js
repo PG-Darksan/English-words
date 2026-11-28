@@ -4,7 +4,6 @@
 
   const STUDY_STORAGE_KEY = 'eijuku-study-v1';
   const LIST_PAGE_SIZE = 25;
-  const SET_SIZE = 20;
   const VALID_LEVELS = new Set(['foundation', 'standard', 'advanced', 'challenge']);
 
   const VIEW_TITLES = {
@@ -40,6 +39,7 @@
     studyIndex: 0,
     hideTranslation: false, // memory only (resets on reload)
     studyRate: 1.0,
+    autoSpeakDisabled: false,
 
     // Persisted study progress
     known: new Set(),
@@ -181,6 +181,9 @@
         }
       }
     }
+    if (typeof raw.autoSpeakDisabled === 'boolean') {
+      state.autoSpeakDisabled = raw.autoSpeakDisabled;
+    }
   }
 
   function saveStudyStorage() {
@@ -193,6 +196,7 @@
         idiom: state.lastByKind.idiom,
         phrasal: state.lastByKind.phrasal,
       },
+      autoSpeakDisabled: state.autoSpeakDisabled,
     });
   }
 
@@ -275,12 +279,57 @@
     }
   }
 
+  function isAutoSpeakEnabled() {
+    return isSpeechSupported() && !state.autoSpeakDisabled;
+  }
+
+  function renderAutoSpeakToggles() {
+    const supported = isSpeechSupported();
+    const muted = state.autoSpeakDisabled;
+    els.autoSpeakBtns.forEach((btn) => {
+      const iconEl = btn.querySelector('.auto-speak-icon');
+      const labelEl = btn.querySelector('.auto-speak-label');
+      btn.disabled = !supported;
+      if (!supported) {
+        btn.classList.add('is-muted');
+        btn.setAttribute('aria-pressed', 'true');
+        if (iconEl) iconEl.textContent = '🔇';
+        if (labelEl) labelEl.textContent = '読み上げ不可';
+        btn.title = 'このブラウザーでは音声読み上げを利用できません';
+        return;
+      }
+      btn.classList.toggle('is-muted', muted);
+      btn.setAttribute('aria-pressed', String(muted));
+      if (iconEl) iconEl.textContent = muted ? '🔇' : '🔊';
+      if (labelEl) labelEl.textContent = muted ? '読み上げ無効' : '自動読み上げ ON';
+      btn.title = muted
+        ? 'クリックして自動読み上げを有効にする'
+        : 'クリックして自動読み上げを無効にする';
+    });
+  }
+
+  function toggleAutoSpeak() {
+    if (!isSpeechSupported()) return;
+    state.autoSpeakDisabled = !state.autoSpeakDisabled;
+    if (state.autoSpeakDisabled) {
+      stopSharedSpeech();
+    }
+    saveStudyStorage();
+    renderAutoSpeakToggles();
+  }
+
   function speakSingle(text, options) {
     if (!isSpeechSupported() || !text) return;
-    const { lang = 'en-US', rate = state.studyRate, sourceId = '', button = null } = options || {};
+    const {
+      lang = 'en-US',
+      rate = state.studyRate,
+      sourceId = '',
+      button = null,
+      forcePlay = false,
+    } = options || {};
 
-    // Re-pressing same audio button stops playback
-    if (sourceId && state.activeSpeechId === sourceId) {
+    // Re-pressing same audio button stops playback (unless forced by auto-speech transition)
+    if (!forcePlay && sourceId && state.activeSpeechId === sourceId) {
       stopSharedSpeech();
       return;
     }
@@ -316,6 +365,17 @@
     } catch {
       cleanup();
     }
+  }
+
+  function speakAutoWord(word, sourceId, button) {
+    if (!isAutoSpeakEnabled() || !word) return;
+    speakSingle(word, {
+      lang: 'en-US',
+      rate: state.studyRate,
+      sourceId: sourceId || 'auto-word',
+      button: button || null,
+      forcePlay: true,
+    });
   }
 
   // Data Loading (HTTP JSON + file:// script fallback)
@@ -429,7 +489,6 @@
     for (const [name, sec] of Object.entries(els.views)) {
       sec.hidden = !showViews || state.activeView !== name;
     }
-    els.setProgressPanel.hidden = !showViews;
   }
 
   async function loadAllData() {
@@ -584,40 +643,8 @@
     saveStudyStorage();
   }
 
-  function renderSetProgress() {
-    const kindList = state.byKind[state.studyKind] || [];
-    if (!kindList.length) {
-      els.setProgressPanel.hidden = true;
-      return;
-    }
-    els.setProgressPanel.hidden = false;
-
-    const idx = Math.min(Math.max(0, state.studyIndex), kindList.length - 1);
-    const setIdx = Math.floor(idx / SET_SIZE);
-    const start = setIdx * SET_SIZE;
-    const end = Math.min(start + SET_SIZE, kindList.length);
-    const slice = kindList.slice(start, end);
-
-    let knownInSet = 0;
-    for (const item of slice) {
-      if (state.known.has(item.key)) knownInSet += 1;
-    }
-
-    els.setProgressCount.textContent = `${knownInSet} / ${slice.length}`;
-    els.setProgressMeta.textContent = `${KIND_LABELS[state.studyKind]} ${start + 1}〜${end}`;
-
-    els.setProgressTicks.textContent = '';
-    slice.forEach((item, offset) => {
-      const tick = document.createElement('span');
-      tick.className = 'set-tick';
-      if (state.known.has(item.key)) tick.classList.add('is-known');
-      if (start + offset === idx) tick.classList.add('is-current');
-      tick.title = `#${item.rank} ${item.word}`;
-      els.setProgressTicks.appendChild(tick);
-    });
-  }
-
-  function renderStudyView() {
+  function renderStudyView(options) {
+    const { autoSpeak = false } = options || {};
     const kindList = state.byKind[state.studyKind] || [];
     if (!kindList.length) return;
 
@@ -710,7 +737,9 @@
     els.cardPrevBtn.disabled = state.studyIndex <= 0;
     els.cardNextBtn.disabled = state.studyIndex >= kindList.length - 1;
 
-    renderSetProgress();
+    if (autoSpeak) {
+      speakAutoWord(item.word, 'card-word', els.cardSpeakWordBtn);
+    }
   }
 
   function switchStudyKind(newKind) {
@@ -724,7 +753,7 @@
     } else {
       state.studyIndex = 0;
     }
-    renderStudyView();
+    renderStudyView({ autoSpeak: true });
   }
 
   function jumpToStudyLevel(level) {
@@ -733,7 +762,7 @@
     if (firstIdx >= 0) {
       stopSharedSpeech();
       state.studyIndex = firstIdx;
-      renderStudyView();
+      renderStudyView({ autoSpeak: true });
     }
   }
 
@@ -743,7 +772,7 @@
     if (target < 0 || target >= kindList.length) return;
     stopSharedSpeech();
     state.studyIndex = target;
-    renderStudyView();
+    renderStudyView({ autoSpeak: true });
   }
 
   function markCurrentKnown() {
@@ -756,10 +785,11 @@
     updateHeaderCounts();
 
     stopSharedSpeech();
-    if (state.studyIndex + 1 < kindList.length) {
+    const moved = state.studyIndex + 1 < kindList.length;
+    if (moved) {
       state.studyIndex += 1;
     }
-    renderStudyView();
+    renderStudyView({ autoSpeak: moved });
   }
 
   function toggleFavoriteByKey(key) {
@@ -788,7 +818,7 @@
     state.studyKind = item.kind;
     state.studyIndex = item.kindIndex;
     switchView('study');
-    renderStudyView();
+    renderStudyView({ autoSpeak: true });
     global.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -1005,6 +1035,10 @@
       });
     });
 
+    els.autoSpeakBtns.forEach((btn) => {
+      btn.addEventListener('click', toggleAutoSpeak);
+    });
+
     els.reloadDataBtn.addEventListener('click', () => {
       loadAllData();
     });
@@ -1153,10 +1187,12 @@
       readStorage,
       writeStorage,
       isSpeechSupported,
+      isAutoSpeakEnabled,
       pickVoice,
       isJapaneseVoiceAvailable,
       stopSharedSpeech,
       speakSingle,
+      speakAutoWord,
       filterItems,
       getAllItems: () => state.allItems,
       getItemByKey: (key) => state.byKey.get(key) || null,
@@ -1180,10 +1216,7 @@
       errorMessage: document.getElementById('data-error-message'),
       reloadDataBtn: document.getElementById('reload-data-btn'),
       navItems: Array.from(document.querySelectorAll('.nav-item[data-view]')),
-      setProgressPanel: document.getElementById('set-progress-panel'),
-      setProgressCount: document.getElementById('set-progress-count'),
-      setProgressMeta: document.getElementById('set-progress-meta'),
-      setProgressTicks: document.getElementById('set-progress-ticks'),
+      autoSpeakBtns: Array.from(document.querySelectorAll('.auto-speak-toggle')),
 
       views: {
         study: document.getElementById('view-study'),
@@ -1231,6 +1264,7 @@
     detectStorage();
     loadStudyStorage();
     bindEvents();
+    renderAutoSpeakToggles();
 
     const api = createAppApi();
     global.EijukuApp = api;

@@ -41,15 +41,6 @@
         </nav>
       </div>
 
-      <section class="set-progress-panel" id="set-progress-panel" aria-label="学習セットの進捗">
-        <div class="set-progress-head">
-          <h2 class="set-progress-title">学習セットの進捗</h2>
-          <span class="set-progress-count" id="set-progress-count">0 / 20</span>
-        </div>
-        <p class="set-progress-meta" id="set-progress-meta">単語 1〜20</p>
-        <div class="set-ticks" id="set-progress-ticks" role="img" aria-label="現在のセット進捗"></div>
-      </section>
-
       <div class="sidebar-footer">
         <a href="about.html" class="about-link">出典・利用条件</a>
       </div>
@@ -61,6 +52,10 @@
           <h2 class="page-heading" id="page-heading">学習する</h2>
         </div>
         <div class="header-stats">
+          <button type="button" class="auto-speak-toggle" id="global-auto-speak-btn" aria-pressed="false" title="問題やカード切り替え時の自動読み上げを切り替えます">
+            <span class="auto-speak-icon" aria-hidden="true">🔊</span>
+            <span class="auto-speak-label">自動読み上げ ON</span>
+          </button>
           <span class="mastered-pill" id="header-mastered-pill">
             習得済み <strong id="header-mastered-count">0</strong>
             <span class="mastered-total" id="header-total-count">/ 0</span>
@@ -289,6 +284,10 @@
             <p class="candidate-summary" id="quiz-candidate-summary"></p>
             <div class="panel-actions">
               <button type="button" class="btn btn-primary" id="quiz-start-btn">テストを開始</button>
+              <button type="button" class="auto-speak-toggle" id="quiz-setup-mute-btn" aria-pressed="false" title="出題時の自動読み上げを切り替えます">
+                <span class="auto-speak-icon" aria-hidden="true">🔊</span>
+                <span class="auto-speak-label">自動読み上げ ON</span>
+              </button>
             </div>
           </div>
 
@@ -300,12 +299,23 @@
                 <span class="badge badge-kind" id="quiz-q-kind"></span>
                 <span class="badge badge-level" id="quiz-q-level"></span>
               </div>
-              <span class="quiz-progress" id="quiz-progress">1 / 10</span>
+              <div class="quiz-top-controls">
+                <button type="button" class="auto-speak-toggle" id="quiz-active-mute-btn" aria-pressed="false" title="出題時の自動読み上げを切り替えます">
+                  <span class="auto-speak-icon" aria-hidden="true">🔊</span>
+                  <span class="auto-speak-label">自動読み上げ ON</span>
+                </button>
+                <span class="quiz-progress" id="quiz-progress">1 / 10</span>
+              </div>
             </div>
 
             <div class="quiz-prompt-block">
               <p class="section-caption">正しい日本語の意味を選んでください</p>
-              <h3 class="headword quiz-headword" id="quiz-word"></h3>
+              <div class="quiz-prompt-row">
+                <h3 class="headword quiz-headword" id="quiz-word"></h3>
+                <button type="button" class="btn btn-audio btn-sm" id="quiz-speak-word-btn" aria-label="問題の単語を読み上げる">
+                  <span aria-hidden="true">🔊</span> 発音
+                </button>
+              </div>
             </div>
 
             <div class="quiz-choices" id="quiz-choices" role="group" aria-label="4択の選択肢"></div>
