@@ -5,6 +5,24 @@
   const STUDY_STORAGE_KEY = 'eijuku-study-v1';
   const LIST_PAGE_SIZE = 25;
   const VALID_LEVELS = new Set(['foundation', 'standard', 'advanced', 'challenge']);
+  const SILENT_WAV_DATA_URI =
+    'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+  const SINGLE_EN_WORD_RE = /^[a-z][a-z'-]*$/i;
+  const NOVELTY_VOICE_RE =
+    /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|eddy|flo|fred|good news|grandma|grandpa|jester|junior|kathy|organ|ralph|reed|rocko|sandy|shelley|superstar|trinoids|whisper|wobble|zarvox)\b/i;
+  const PREFERRED_EN_VOICE_RE =
+    /(samantha|google us english|alex|ava|allison|karen|daniel|aria|jenny|guy|zira|siri)/i;
+  const PREFERRED_JA_VOICE_RE =
+    /(kyoko|google 日本語|o-ren|hattori|nanami|haruka|ayumi|siri)/i;
+
+  const UA = (global.navigator && global.navigator.userAgent) || '';
+  const IS_IOS =
+    /iPhone|iPad|iPod/i.test(UA) ||
+    (global.navigator &&
+      global.navigator.platform === 'MacIntel' &&
+      (global.navigator.maxTouchPoints || 0) > 1);
+  const IS_ANDROID = /Android/i.test(UA);
+  const IS_MOBILE = IS_IOS || IS_ANDROID || /Mobile/i.test(UA);
 
   const VIEW_TITLES = {
     study: '学習する',
@@ -56,11 +74,19 @@
     listFiltered: [],
     listDebounceTimer: null,
 
-    // Shared speech synthesis state
+    // Shared speech synthesis & HTML5 audio state
     voices: [],
     speechToken: 0,
     activeSpeechId: null,
     activeSpeechBtn: null,
+    activeUtterance: null,
+    speechFlushTimer: null,
+    speechWatchdogTimer: null,
+    sharedAudio: null,
+    audioUnlocked: false,
+    audioPlaySeq: 0,
+    audioUrlCache: new Map(),
+    audioUrlPending: new Map(),
   };
 
   let els = {};
@@ -200,12 +226,145 @@
     });
   }
 
-  // Speech Synthesis Helpers
+  // Speech Synthesis & Mobile Audio Helpers
+  function isOnlineHttp() {
+    return Boolean(
+      global.location &&
+      (global.location.protocol === 'http:' || global.location.protocol === 'https:')
+    );
+  }
+
+  function isSingleEnglishWord(text) {
+    return SINGLE_EN_WORD_RE.test(trimStr(text));
+  }
+
   function isSpeechSupported() {
     return Boolean(
       global.speechSynthesis &&
       typeof global.SpeechSynthesisUtterance === 'function'
     );
+  }
+
+  function canPlayWordAudio() {
+    return isSpeechSupported() || (isOnlineHttp() && Boolean(state.sharedAudio));
+  }
+
+  function initSharedAudio() {
+    if (typeof global.Audio !== 'function') return;
+    try {
+      const audio = new global.Audio();
+      audio.preload = 'auto';
+      audio.playsInline = true;
+      audio.setAttribute('playsinline', '');
+      state.sharedAudio = audio;
+    } catch {
+      state.sharedAudio = null;
+    }
+  }
+
+  function unlockMobileAudio() {
+    if (isSpeechSupported()) {
+      refreshVoices();
+      try {
+        if (global.speechSynthesis.paused) {
+          global.speechSynthesis.resume();
+        }
+      } catch {
+        // Ignore
+      }
+    }
+
+    const audio = state.sharedAudio;
+    if (!audio || state.audioUnlocked) return;
+    state.audioUnlocked = true;
+    const unlockSeq = state.audioPlaySeq;
+    try {
+      audio.muted = true;
+      audio.src = SILENT_WAV_DATA_URI;
+      const p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          // Only pause the silent primer if real audio hasn't already started playing
+          if (state.audioPlaySeq !== unlockSeq) return;
+          try {
+            audio.pause();
+            audio.currentTime = 0;
+          } catch {
+            // Ignore
+          }
+          audio.muted = false;
+        }).catch(() => {
+          if (state.audioPlaySeq === unlockSeq) {
+            audio.muted = false;
+            state.audioUnlocked = false;
+          }
+        });
+      } else {
+        audio.pause();
+        audio.muted = false;
+      }
+    } catch {
+      if (state.audioPlaySeq === unlockSeq) {
+        audio.muted = false;
+        state.audioUnlocked = false;
+      }
+    }
+  }
+
+  function fetchWordAudioUrl(word) {
+    if (!isOnlineHttp() || !isSingleEnglishWord(word)) {
+      return Promise.resolve(null);
+    }
+    const key = normalizeKey(word);
+    if (state.audioUrlCache.has(key)) {
+      return Promise.resolve(state.audioUrlCache.get(key));
+    }
+    if (state.audioUrlPending.has(key)) {
+      return state.audioUrlPending.get(key);
+    }
+
+    const controller = typeof global.AbortController === 'function' ? new global.AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 1800) : null;
+
+    const req = fetch(
+      `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(key)}`,
+      controller ? { signal: controller.signal } : undefined
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((entries) => {
+        if (!Array.isArray(entries)) return null;
+        const urls = [];
+        for (const entry of entries) {
+          if (!entry || !Array.isArray(entry.phonetics)) continue;
+          for (const ph of entry.phonetics) {
+            if (ph && typeof ph.audio === 'string' && ph.audio.startsWith('https://')) {
+              urls.push(ph.audio);
+            }
+          }
+        }
+        if (!urls.length) return null;
+        return (
+          urls.find((u) => /-us\.mp3(?:$|\?)/i.test(u)) ||
+          urls.find((u) => /-uk\.mp3(?:$|\?)/i.test(u)) ||
+          urls[0]
+        );
+      })
+      .catch(() => null)
+      .then((picked) => {
+        if (timeoutId !== null) clearTimeout(timeoutId);
+        state.audioUrlCache.set(key, picked);
+        state.audioUrlPending.delete(key);
+        return picked;
+      });
+
+    state.audioUrlPending.set(key, req);
+    return req;
+  }
+
+  function prefetchWordAudio(item) {
+    if (!IS_MOBILE && isSpeechSupported()) return;
+    if (!item || item.kind !== 'word' || !isOnlineHttp()) return;
+    fetchWordAudioUrl(item.word);
   }
 
   function refreshVoices() {
@@ -230,13 +389,23 @@
     });
     if (!matching.length) return null;
 
-    const localVoices = matching.filter((v) => v.localService);
-    const pool = localVoices.length ? localVoices : matching;
+    // Exclude novelty iOS voices (Albert, Bells, Zarvox, etc.) when natural voices exist
+    const nonNovelty = matching.filter((v) => !NOVELTY_VOICE_RE.test(v.name || ''));
+    const cleanMatching = nonNovelty.length ? nonNovelty : matching;
+
+    const localVoices = cleanMatching.filter((v) => v.localService);
+    const pool = localVoices.length ? localVoices : cleanMatching;
 
     const exactDefault = pool.find(
       (v) => (v.lang || '').replace('_', '-').toLowerCase() === targetNorm && v.default
     );
     if (exactDefault) return exactDefault;
+
+    const prefRe = baseLang === 'ja' ? PREFERRED_JA_VOICE_RE : PREFERRED_EN_VOICE_RE;
+    const preferredExact = pool.find(
+      (v) => (v.lang || '').replace('_', '-').toLowerCase() === targetNorm && prefRe.test(v.name || '')
+    );
+    if (preferredExact) return preferredExact;
 
     const exact = pool.find(
       (v) => (v.lang || '').replace('_', '-').toLowerCase() === targetNorm
@@ -245,6 +414,9 @@
 
     const anyDefault = pool.find((v) => v.default);
     if (anyDefault) return anyDefault;
+
+    const preferredAny = pool.find((v) => prefRe.test(v.name || ''));
+    if (preferredAny) return preferredAny;
 
     return pool[0];
   }
@@ -259,6 +431,17 @@
     return true;
   }
 
+  function clearSpeechTimers() {
+    if (state.speechFlushTimer !== null) {
+      clearTimeout(state.speechFlushTimer);
+      state.speechFlushTimer = null;
+    }
+    if (state.speechWatchdogTimer !== null) {
+      clearTimeout(state.speechWatchdogTimer);
+      state.speechWatchdogTimer = null;
+    }
+  }
+
   function clearActiveSpeechVisual() {
     if (state.activeSpeechBtn) {
       state.activeSpeechBtn.classList.remove('is-speaking');
@@ -267,24 +450,52 @@
     state.activeSpeechId = null;
   }
 
-  function stopSharedSpeech() {
-    state.speechToken += 1;
-    clearActiveSpeechVisual();
-    if (isSpeechSupported()) {
+  function stopAudioElement() {
+    state.audioPlaySeq += 1;
+    const audio = state.sharedAudio;
+    if (!audio) return;
+    audio.onplaying = null;
+    audio.onended = null;
+    audio.onerror = null;
+    try {
+      if (!audio.paused) {
+        audio.pause();
+      }
+      audio.currentTime = 0;
+    } catch {
+      // Ignore
+    }
+  }
+
+  function safeCancelSynth(forceCancel) {
+    if (!isSpeechSupported()) return false;
+    const synth = global.speechSynthesis;
+    const wasBusy = Boolean(synth.speaking || synth.pending);
+    if (wasBusy || forceCancel) {
       try {
-        global.speechSynthesis.cancel();
+        synth.cancel();
       } catch {
         // Ignore
       }
     }
+    return wasBusy;
+  }
+
+  function stopSharedSpeech(forceCancel) {
+    state.speechToken += 1;
+    clearSpeechTimers();
+    clearActiveSpeechVisual();
+    state.activeUtterance = null;
+    stopAudioElement();
+    return safeCancelSynth(Boolean(forceCancel));
   }
 
   function isAutoSpeakEnabled() {
-    return isSpeechSupported() && !state.autoSpeakDisabled;
+    return canPlayWordAudio() && !state.autoSpeakDisabled;
   }
 
   function renderAutoSpeakToggles() {
-    const supported = isSpeechSupported();
+    const supported = canPlayWordAudio();
     const muted = state.autoSpeakDisabled;
     els.autoSpeakBtns.forEach((btn) => {
       const iconEl = btn.querySelector('.auto-speak-icon');
@@ -309,17 +520,219 @@
   }
 
   function toggleAutoSpeak() {
-    if (!isSpeechSupported()) return;
+    if (!canPlayWordAudio()) return;
+    unlockMobileAudio();
     state.autoSpeakDisabled = !state.autoSpeakDisabled;
     if (state.autoSpeakDisabled) {
-      stopSharedSpeech();
+      stopSharedSpeech(true);
     }
     saveStudyStorage();
     renderAutoSpeakToggles();
   }
 
+  function playDictionaryAudio(url, rate, token, onFail) {
+    const audio = state.sharedAudio;
+    if (!audio || !url || token !== state.speechToken) {
+      if (typeof onFail === 'function') onFail();
+      return;
+    }
+
+    stopAudioElement();
+    audio.muted = false;
+    audio.volume = 1;
+    audio.src = url;
+    try {
+      audio.playbackRate = Math.min(Math.max(Number(rate) || 1.0, 0.5), 2.0);
+    } catch {
+      // Ignore unsupported rate
+    }
+
+    const cleanup = () => {
+      if (token !== state.speechToken) return;
+      audio.onended = null;
+      audio.onerror = null;
+      clearActiveSpeechVisual();
+    };
+
+    audio.onended = cleanup;
+    audio.onerror = () => {
+      if (token !== state.speechToken) return;
+      audio.onended = null;
+      audio.onerror = null;
+      if (typeof onFail === 'function') {
+        onFail();
+      } else {
+        clearActiveSpeechVisual();
+      }
+    };
+
+    try {
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          if (token !== state.speechToken) return;
+          audio.onended = null;
+          audio.onerror = null;
+          if (typeof onFail === 'function') {
+            onFail();
+          } else {
+            clearActiveSpeechVisual();
+          }
+        });
+      }
+    } catch {
+      if (typeof onFail === 'function') {
+        onFail();
+      } else {
+        clearActiveSpeechVisual();
+      }
+    }
+  }
+
+  function speakViaSynthesis(text, lang, rate, token, options) {
+    const {
+      skipVoice = false,
+      allowVoiceRetry = true,
+      allowAudioFallback = true,
+      needsFlush = false,
+    } = options || {};
+
+    if (!isSpeechSupported() || token !== state.speechToken) {
+      if (allowAudioFallback && lang === 'en-US' && isSingleEnglishWord(text)) {
+        fetchWordAudioUrl(text).then((url) => {
+          if (token !== state.speechToken) return;
+          if (url) {
+            playDictionaryAudio(url, rate, token, () => clearActiveSpeechVisual());
+          } else {
+            clearActiveSpeechVisual();
+          }
+        });
+      } else {
+        clearActiveSpeechVisual();
+      }
+      return;
+    }
+
+    const dispatch = () => {
+      if (token !== state.speechToken) return;
+      let utterance;
+      try {
+        utterance = new global.SpeechSynthesisUtterance(text);
+      } catch {
+        clearActiveSpeechVisual();
+        return;
+      }
+
+      utterance.lang = lang;
+      utterance.rate = rate;
+      utterance.pitch = 1.0;
+      utterance.volume = 1.0;
+
+      // On Android, forcing a non-default voice frequently causes silent TTS failure
+      let assignedVoice = null;
+      if (!skipVoice) {
+        assignedVoice = pickVoice(lang);
+        if (assignedVoice && (!IS_ANDROID || assignedVoice.default)) {
+          utterance.voice = assignedVoice;
+        }
+      }
+
+      // Hold a strong reference to prevent Android Chrome GC bug
+      state.activeUtterance = utterance;
+      let started = false;
+      let settled = false;
+
+      const tryFallback = () => {
+        if (token !== state.speechToken) return;
+        if (allowVoiceRetry && utterance.voice) {
+          safeCancelSynth(true);
+          speakViaSynthesis(text, lang, rate, token, {
+            skipVoice: true,
+            allowVoiceRetry: false,
+            allowAudioFallback,
+            needsFlush: true,
+          });
+          return;
+        }
+        if (allowAudioFallback && lang === 'en-US' && isSingleEnglishWord(text)) {
+          fetchWordAudioUrl(text).then((url) => {
+            if (token !== state.speechToken) return;
+            if (url) {
+              playDictionaryAudio(url, rate, token, () => clearActiveSpeechVisual());
+            } else {
+              clearActiveSpeechVisual();
+            }
+          });
+          return;
+        }
+        clearActiveSpeechVisual();
+      };
+
+      // Watchdog: if mobile browser silently drops speechSynthesis without onstart, retry/fallback
+      clearSpeechTimers();
+      if (IS_MOBILE) {
+        state.speechWatchdogTimer = setTimeout(() => {
+          state.speechWatchdogTimer = null;
+          if (settled || started || token !== state.speechToken) return;
+          settled = true;
+          state.activeUtterance = null;
+          tryFallback();
+        }, 1400);
+      }
+
+      utterance.onstart = () => {
+        if (token !== state.speechToken) return;
+        started = true;
+        clearSpeechTimers();
+      };
+
+      utterance.onend = () => {
+        if (settled || token !== state.speechToken) return;
+        settled = true;
+        clearSpeechTimers();
+        state.activeUtterance = null;
+        clearActiveSpeechVisual();
+      };
+
+      utterance.onerror = (event) => {
+        if (settled || token !== state.speechToken) return;
+        settled = true;
+        clearSpeechTimers();
+        state.activeUtterance = null;
+        const errType = event && event.error ? String(event.error) : '';
+        if (errType === 'canceled' || errType === 'interrupted') {
+          clearActiveSpeechVisual();
+          return;
+        }
+        tryFallback();
+      };
+
+      try {
+        global.speechSynthesis.speak(utterance);
+        if (global.speechSynthesis.paused) {
+          global.speechSynthesis.resume();
+        }
+      } catch {
+        settled = true;
+        clearSpeechTimers();
+        state.activeUtterance = null;
+        tryFallback();
+      }
+    };
+
+    if (needsFlush) {
+      clearSpeechTimers();
+      state.speechFlushTimer = setTimeout(() => {
+        state.speechFlushTimer = null;
+        dispatch();
+      }, 60);
+    } else {
+      dispatch();
+    }
+  }
+
   function speakSingle(text, options) {
-    if (!isSpeechSupported() || !text) return;
+    if (!text) return;
     const {
       lang = 'en-US',
       rate = state.studyRate,
@@ -330,41 +743,75 @@
 
     // Re-pressing same audio button stops playback (unless forced by auto-speech transition)
     if (!forcePlay && sourceId && state.activeSpeechId === sourceId) {
-      stopSharedSpeech();
+      stopSharedSpeech(true);
       return;
     }
 
-    stopSharedSpeech();
+    const wasBusy = stopSharedSpeech(false);
     const token = state.speechToken;
-
-    let utterance;
-    try {
-      utterance = new global.SpeechSynthesisUtterance(text);
-    } catch {
-      return;
-    }
-
-    utterance.lang = lang;
-    utterance.rate = rate;
-    const voice = pickVoice(lang);
-    if (voice) utterance.voice = voice;
-
     state.activeSpeechId = sourceId || null;
     state.activeSpeechBtn = button || null;
     if (button) button.classList.add('is-speaking');
 
-    const cleanup = () => {
-      if (token !== state.speechToken) return;
-      clearActiveSpeechVisual();
-    };
-    utterance.onend = cleanup;
-    utterance.onerror = cleanup;
+    const canUseDictMp3 =
+      lang === 'en-US' &&
+      isSingleEnglishWord(text) &&
+      isOnlineHttp() &&
+      Boolean(state.sharedAudio);
 
-    try {
-      global.speechSynthesis.speak(utterance);
-    } catch {
-      cleanup();
+    // On mobile browsers (or browsers without speechSynthesis), prefer real human MP3 for single words
+    // so playback works reliably even in iPhone Silent Mode and in-app browsers!
+    if (canUseDictMp3 && (IS_MOBILE || !isSpeechSupported())) {
+      const key = normalizeKey(text);
+      if (state.audioUrlCache.has(key)) {
+        const cachedUrl = state.audioUrlCache.get(key);
+        if (cachedUrl) {
+          playDictionaryAudio(cachedUrl, rate, token, () => {
+            speakViaSynthesis(text, lang, rate, token, {
+              allowAudioFallback: false,
+              needsFlush: false,
+            });
+          });
+          return;
+        }
+        // Cached miss -> directly use mobile-hardened speechSynthesis
+        speakViaSynthesis(text, lang, rate, token, {
+          allowAudioFallback: false,
+          needsFlush: wasBusy,
+        });
+        return;
+      }
+
+      // Synchronously unlock <audio> inside the user gesture before async fetch
+      unlockMobileAudio();
+      fetchWordAudioUrl(text).then((url) => {
+        if (token !== state.speechToken) return;
+        if (url) {
+          playDictionaryAudio(url, rate, token, () => {
+            speakViaSynthesis(text, lang, rate, token, {
+              allowAudioFallback: false,
+              needsFlush: false,
+            });
+          });
+        } else {
+          speakViaSynthesis(text, lang, rate, token, {
+            allowAudioFallback: false,
+            needsFlush: false,
+          });
+        }
+      });
+      return;
     }
+
+    if (!isSpeechSupported()) {
+      clearActiveSpeechVisual();
+      return;
+    }
+
+    speakViaSynthesis(text, lang, rate, token, {
+      allowAudioFallback: canUseDictMp3,
+      needsFlush: wasBusy,
+    });
   }
 
   function speakAutoWord(word, sourceId, button) {
@@ -725,10 +1172,16 @@
       els.cardTranslationSource.hidden = true;
     }
 
-    // Audio buttons disabled if speech unsupported
+    // Audio buttons disabled only when neither speech nor word MP3 is usable
     const speechOk = isSpeechSupported();
-    els.cardSpeakWordBtn.disabled = !speechOk;
+    els.cardSpeakWordBtn.disabled = !(speechOk || (item.kind === 'word' && canPlayWordAudio()));
     els.cardSpeakExampleBtn.disabled = !speechOk;
+
+    // Prefetch current & next word MP3 on mobile for instant tap/auto playback
+    prefetchWordAudio(item);
+    if (state.studyIndex + 1 < kindList.length) {
+      prefetchWordAudio(kindList[state.studyIndex + 1]);
+    }
 
     // Prev / Next buttons labeled by kind
     const kindLabel = KIND_LABELS[item.kind];
@@ -744,7 +1197,6 @@
 
   function switchStudyKind(newKind) {
     if (!state.byKind[newKind] || !state.byKind[newKind].length) return;
-    stopSharedSpeech();
     state.studyKind = newKind;
 
     const savedKey = state.lastByKind[newKind];
@@ -753,6 +1205,7 @@
     } else {
       state.studyIndex = 0;
     }
+    if (state.autoSpeakDisabled) stopSharedSpeech();
     renderStudyView({ autoSpeak: true });
   }
 
@@ -760,8 +1213,8 @@
     const kindList = state.byKind[state.studyKind] || [];
     const firstIdx = kindList.findIndex((item) => item.level === level);
     if (firstIdx >= 0) {
-      stopSharedSpeech();
       state.studyIndex = firstIdx;
+      if (state.autoSpeakDisabled) stopSharedSpeech();
       renderStudyView({ autoSpeak: true });
     }
   }
@@ -770,8 +1223,8 @@
     const kindList = state.byKind[state.studyKind] || [];
     const target = state.studyIndex + delta;
     if (target < 0 || target >= kindList.length) return;
-    stopSharedSpeech();
     state.studyIndex = target;
+    if (state.autoSpeakDisabled) stopSharedSpeech();
     renderStudyView({ autoSpeak: true });
   }
 
@@ -784,11 +1237,11 @@
     saveStudyStorage();
     updateHeaderCounts();
 
-    stopSharedSpeech();
     const moved = state.studyIndex + 1 < kindList.length;
     if (moved) {
       state.studyIndex += 1;
     }
+    if (!moved || state.autoSpeakDisabled) stopSharedSpeech();
     renderStudyView({ autoSpeak: moved });
   }
 
@@ -862,7 +1315,7 @@
     btn.title = `${item.word} を発音`;
     btn.setAttribute('aria-label', `${item.word} を発音`);
     btn.textContent = '🔊';
-    btn.disabled = !isSpeechSupported();
+    btn.disabled = !(isSpeechSupported() || (item.kind === 'word' && canPlayWordAudio()));
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       speakSingle(item.word, {
@@ -1174,22 +1627,34 @@
       }
     }
 
-    global.addEventListener('pagehide', stopSharedSpeech);
-    global.addEventListener('beforeunload', stopSharedSpeech);
+    // Unlock mobile <audio> & speechSynthesis on first user tap
+    document.addEventListener('pointerdown', unlockMobileAudio, { capture: true, passive: true });
+    document.addEventListener('touchstart', unlockMobileAudio, { capture: true, passive: true });
+    document.addEventListener('click', unlockMobileAudio, { capture: true, passive: true });
+
+    global.addEventListener('pagehide', () => stopSharedSpeech(true));
+    global.addEventListener('beforeunload', () => stopSharedSpeech(true));
   }
 
   function createAppApi() {
     return {
       KIND_LABELS,
       LEVEL_LABELS,
+      IS_MOBILE,
+      IS_ANDROID,
+      IS_IOS,
       normalizeKey,
       extractPrimaryMeaning,
       readStorage,
       writeStorage,
       isSpeechSupported,
+      canPlayWordAudio,
       isAutoSpeakEnabled,
       pickVoice,
       isJapaneseVoiceAvailable,
+      unlockMobileAudio,
+      prefetchWordAudio,
+      safeCancelSynth,
       stopSharedSpeech,
       speakSingle,
       speakAutoWord,
@@ -1261,6 +1726,7 @@
       listPageIndicator: document.getElementById('list-page-indicator'),
     };
 
+    initSharedAudio();
     detectStorage();
     loadStudyStorage();
     bindEvents();

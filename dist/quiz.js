@@ -359,7 +359,14 @@
     els.progress.textContent = `${session.currentIdx + 1} / ${total}`;
     els.word.textContent = q.item.word;
     if (els.speakWordBtn) {
-      els.speakWordBtn.disabled = !app.isSpeechSupported();
+      els.speakWordBtn.disabled = !(
+        app.isSpeechSupported() || (q.item.kind === 'word' && app.canPlayWordAudio())
+      );
+    }
+
+    // Prefetch next question's audio on mobile so moving to Next plays instantaneously
+    if (session.currentIdx + 1 < total && typeof app.prefetchWordAudio === 'function') {
+      app.prefetchWordAudio(session.questions[session.currentIdx + 1].item);
     }
 
     els.choices.textContent = '';
@@ -439,15 +446,18 @@
   function handleNextOrFinish() {
     const session = ui.session;
     if (!session) return;
-    app.stopSharedSpeech();
 
     if (session.currentIdx + 1 < session.questions.length) {
       session.currentIdx += 1;
       session.answered = false;
+      if (!app.isAutoSpeakEnabled()) {
+        app.stopSharedSpeech(true);
+      }
       renderActiveQuestion();
       return;
     }
 
+    app.stopSharedSpeech(true);
     renderQuizResult();
   }
 

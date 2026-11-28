@@ -38,17 +38,26 @@
     }
   }
 
-  function cancelSpeech() {
+  function cancelSpeech(forceCancel) {
     state.playbackToken += 1;
     clearTimers();
     state.activeUtterance = null;
-    if (app && app.isSpeechSupported()) {
-      try {
-        global.speechSynthesis.cancel();
-      } catch {
-        // Ignore synthesis cancel errors
-      }
+    if (app && typeof app.safeCancelSynth === 'function') {
+      return app.safeCancelSynth(Boolean(forceCancel));
     }
+    if (app && app.isSpeechSupported()) {
+      const synth = global.speechSynthesis;
+      const wasBusy = Boolean(synth.speaking || synth.pending);
+      if (wasBusy || forceCancel) {
+        try {
+          synth.cancel();
+        } catch {
+          // Ignore synthesis cancel errors
+        }
+      }
+      return wasBusy;
+    }
+    return false;
   }
 
   function showNotice(message, tone) {
@@ -288,8 +297,11 @@
 
     utterance.lang = lang;
     utterance.rate = state.rate;
+    utterance.pitch = 1.0;
+    utterance.volume = 1.0;
     const voice = app.pickVoice(lang);
-    if (voice) {
+    // On Android, forcing a non-default voice often causes silent TTS failure
+    if (voice && (!app.IS_ANDROID || voice.default)) {
       utterance.voice = voice;
     }
 
@@ -355,6 +367,9 @@
 
     try {
       global.speechSynthesis.speak(utterance);
+      if (global.speechSynthesis.paused) {
+        global.speechSynthesis.resume();
+      }
     } catch {
       settled = true;
       clearTimers();
@@ -368,7 +383,10 @@
 
   function startOrResume() {
     if (!app || !app.isSpeechSupported() || state.items.length === 0) return;
-    app.stopSharedSpeech();
+    if (typeof app.unlockMobileAudio === 'function') {
+      app.unlockMobileAudio();
+    }
+    const wasBusy = app.stopSharedSpeech(false);
 
     // Sync start position from input
     const parsedStart = parseInt(els.startInput.value, 10);
@@ -389,16 +407,24 @@
       }
     }
 
-    cancelSpeech();
+    const wasListeningBusy = cancelSpeech(false);
     state.status = 'playing';
     const token = state.playbackToken;
     render();
-    speakCurrentPart(token);
+    if (wasBusy || wasListeningBusy) {
+      state.gapTimer = setTimeout(() => {
+        state.gapTimer = null;
+        if (token !== state.playbackToken || state.status !== 'playing') return;
+        speakCurrentPart(token);
+      }, 60);
+    } else {
+      speakCurrentPart(token);
+    }
   }
 
   function pausePlayback(resetToHeadword) {
     if (state.status !== 'playing') return;
-    cancelSpeech();
+    cancelSpeech(true);
     state.status = 'paused';
     if (resetToHeadword) {
       state.currentPart = 'word';
@@ -407,7 +433,7 @@
   }
 
   function stopPlayback() {
-    cancelSpeech();
+    cancelSpeech(true);
     state.status = 'idle';
     state.japaneseSkipped = false;
     const total = state.items.length;
@@ -429,7 +455,7 @@
     if (nextIdx === state.currentIndex) return;
 
     const wasPlaying = state.status === 'playing';
-    cancelSpeech();
+    const wasBusy = cancelSpeech(wasPlaying);
     state.currentIndex = nextIdx;
     state.currentPart = 'word';
 
@@ -437,7 +463,15 @@
       state.status = 'playing';
       const token = state.playbackToken;
       render();
-      speakCurrentPart(token);
+      if (wasBusy) {
+        state.gapTimer = setTimeout(() => {
+          state.gapTimer = null;
+          if (token !== state.playbackToken || state.status !== 'playing') return;
+          speakCurrentPart(token);
+        }, 60);
+      } else {
+        speakCurrentPart(token);
+      }
     } else {
       if (state.status === 'completed') {
         state.status = 'paused';
@@ -548,7 +582,11 @@
       stopBtn: document.getElementById('listen-stop-btn'),
       prevBtn: document.getElementById('listen-prev-btn'),
       nextBtn: document.getElementById('listen-next-btn'),
+      mobileHint: document.getElementById('listen-mobile-hint'),
     };
+    if (els.mobileHint && app && app.IS_MOBILE) {
+      els.mobileHint.hidden = false;
+    }
     bindEvents();
   }
 
