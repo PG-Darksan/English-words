@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>出典・利用条件 | 入試英単語</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="about-shell">
+    <div style="margin-bottom: 14px;">
+      <a href="index.html" class="btn btn-secondary btn-sm">← 学習画面に戻る</a>
+    </div>
+
+    <article class="card about-card">
+      <h1>語彙の選定基準・出典・利用条件</h1>
+      <p>
+        「入試英単語」は、高校英語・大学入試（共通テストから難関国公立・私立大二次試験レベル）の学習を目的として、英単語10,000語・熟語509件・群動詞500件の計11,009項目を収録した静的Webアプリです。
+      </p>
+
+      <h2>1. 収録語彙の構成</h2>
+      <table class="about-table">
+        <thead>
+          <tr>
+            <th>種類</th>
+            <th class="num">基礎</th>
+            <th class="num">標準</th>
+            <th class="num">発展</th>
+            <th class="num">難関</th>
+            <th class="num">計</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>単語</td>
+            <td class="num">2,000</td>
+            <td class="num">2,500</td>
+            <td class="num">2,500</td>
+            <td class="num">3,000</td>
+            <td class="num">10,000</td>
+          </tr>
+          <tr>
+            <td>熟語</td>
+            <td class="num">51</td>
+            <td class="num">89</td>
+            <td class="num">281</td>
+            <td class="num">88</td>
+            <td class="num">509</td>
+          </tr>
+          <tr>
+            <td>群動詞</td>
+            <td class="num">68</td>
+            <td class="num">159</td>
+            <td class="num">205</td>
+            <td class="num">68</td>
+            <td class="num">500</td>
+          </tr>
+          <tr>
+            <th>計</th>
+            <th class="num">2,119</th>
+            <th class="num">2,748</th>
+            <th class="num">2,986</th>
+            <th class="num">3,156</th>
+            <th class="num">11,009</th>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>2. 選定基準と学習順</h2>
+      <ul>
+        <li>
+          <strong>単語（10,000語）</strong>：CEFR-J Vocabulary Profile（A1〜B2）、Octanove Vocabulary Profile（C1〜C2）、NGSL（New General Service List）、NAWL（New Academic Word List）、頻度情報、および2024〜2026年の共通テスト英語リーディングの頻出語彙傾向を組み合わせて学習順を決定しています。
+        </li>
+        <li>
+          <strong>熟語（509件）・群動詞（500件）</strong>：接続表現・連語・構文の定型表現および主要群動詞を基礎から難関まで段階的に収録しています。発展・難関レベルでは、要約・英作文・長文読解で頻出の用法を中心に選定し、全1,009件に書き下ろしの英文例と和訳を収録しています。
+        </li>
+      </ul>
+
+      <h2>3. データ出典とライセンス</h2>
+      <ul>
+        <li>
+          <strong>英和辞典データ（EJDict-hand）</strong>：
+          <a href="https://github.com/kujirahand/EJDict" target="_blank" rel="noopener noreferrer">kujirahand/EJDict</a>（パブリックドメイン）。単語の日本語訳の基礎データとして使用しています。
+        </li>
+        <li>
+          <strong>CEFR-J Vocabulary Profile 1.5 / Octanove Vocabulary Profile C1/C2 1.0</strong>：
+          <a href="https://github.com/openlanguageprofiles/olp-en-cefrj" target="_blank" rel="noopener noreferrer">openlanguageprofiles/olp-en-cefrj</a>（東京外国語大学 投野研究室 CEFR-J プロジェクト、Octanove C1/C2 は CC BY-SA 4.0）。難易度・品詞の参考情報として使用しています。
+        </li>
+        <li>
+          <strong>NGSL 1.01 / NAWL 1.0</strong>：
+          Browne, Culligan &amp; Phillips（CC BY-SA 4.0）。一般語彙・学術語彙の学習順および補助訳の選定に使用しています。
+        </li>
+        <li>
+          <strong>発音記号（CMU Pronouncing Dictionary）</strong>：
+          <a href="https://github.com/cmusphinx/cmudict" target="_blank" rel="noopener noreferrer">CMU Pronouncing Dictionary</a>（Carnegie Mellon University, BSD-style License）をIPA表記に変換して収録しています。ライセンス全文は
+          <a href="data/cmudict-LICENSE.txt" target="_blank" rel="noopener noreferrer">data/cmudict-LICENSE.txt</a>
+          を参照してください。
+        </li>
+        <li>
+          <strong>例文・和訳（Tatoeba）</strong>：
+          <a href="https://tatoeba.org/" target="_blank" rel="noopener noreferrer">Tatoeba</a>（CC BY 2.0 FR）の英文および日本語訳を利用しています。各学習カードに表示される出典リンクと投稿者名から元の文を確認できます。
+        </li>
+        <li>
+          <strong>熟語・群動詞の例文・和訳</strong>：本アプリ向けに書き下ろしたオリジナルデータです。
+        </li>
+      </ul>
+
+      <h2>4. 音声再生とデータの保存について</h2>
+      <ul>
+        <li>読み上げ機能にはブラウザー標準の Web Speech API（<code>speechSynthesis</code>）を使用しています。利用できる音声や音質はOS・ブラウザー環境によって異なります。</li>
+        <li>習得済み・お気に入り・最終学習位置・4択テストの設定および誤答記録は、ご利用のブラウザーのローカルストレージ（<code>eijuku-study-v1</code>・<code>eijuku-quiz-v1</code>）にのみ保存され、外部サーバーへ送信されません。</li>
+      </ul>
+    </article>
+  </div>
+</body>
+</html>

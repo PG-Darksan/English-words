@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>入試英単語</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="学習メニュー">
+      <div class="sidebar-top">
+        <div class="brand">
+          <span class="brand-badge" aria-hidden="true">Aa</span>
+          <div>
+            <p class="brand-kicker">学習メニュー</p>
+            <h1 class="brand-title">入試英単語</h1>
+          </div>
+        </div>
+        <nav class="nav-list" aria-label="主要メニュー">
+          <button type="button" class="nav-item is-active" data-view="study" aria-current="page">
+            <span class="nav-icon" aria-hidden="true">📖</span>
+            <span class="nav-label">学習する</span>
+          </button>
+          <button type="button" class="nav-item" data-view="listening">
+            <span class="nav-icon" aria-hidden="true">🎧</span>
+            <span class="nav-label">聞き流し</span>
+          </button>
+          <button type="button" class="nav-item" data-view="quiz">
+            <span class="nav-icon" aria-hidden="true">✓</span>
+            <span class="nav-label">4択テスト</span>
+          </button>
+          <button type="button" class="nav-item" data-view="list">
+            <span class="nav-icon" aria-hidden="true">☰</span>
+            <span class="nav-label">単語一覧</span>
+          </button>
+          <button type="button" class="nav-item" data-view="review">
+            <span class="nav-icon" aria-hidden="true">★</span>
+            <span class="nav-label">復習</span>
+          </button>
+        </nav>
+      </div>
+
+      <section class="set-progress-panel" id="set-progress-panel" aria-label="学習セットの進捗">
+        <div class="set-progress-head">
+          <h2 class="set-progress-title">学習セットの進捗</h2>
+          <span class="set-progress-count" id="set-progress-count">0 / 20</span>
+        </div>
+        <p class="set-progress-meta" id="set-progress-meta">単語 1〜20</p>
+        <div class="set-ticks" id="set-progress-ticks" role="img" aria-label="現在のセット進捗"></div>
+      </section>
+
+      <div class="sidebar-footer">
+        <a href="about.html" class="about-link">出典・利用条件</a>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="app-header">
+        <div class="header-title-wrap">
+          <h2 class="page-heading" id="page-heading">学習する</h2>
+        </div>
+        <div class="header-stats">
+          <span class="mastered-pill" id="header-mastered-pill">
+            習得済み <strong id="header-mastered-count">0</strong>
+            <span class="mastered-total" id="header-total-count">/ 0</span>
+          </span>
+        </div>
+      </header>
+
+      <div class="storage-warning" id="storage-warning" role="alert" hidden>
+        ブラウザーのローカルストレージを利用できないため、学習記録や4択テストの誤答を保存できません。ページを開いている間のみ保持されます。
+      </div>
+
+      <main class="main-content" id="main-content">
+        <!-- 共通データ読み込み / エラー状態 -->
+        <section class="state-card" id="data-loading-state" aria-live="polite">
+          <div class="spinner" aria-hidden="true"></div>
+          <p class="state-title">語彙データを読み込んでいます…</p>
+          <p class="state-desc">初回は数秒かかる場合があります。</p>
+        </section>
+
+        <section class="state-card is-error" id="data-error-state" role="alert" hidden>
+          <p class="state-title">語彙データを読み込めませんでした</p>
+          <p class="state-desc" id="data-error-message">データファイルの取得に失敗しました。</p>
+          <button type="button" class="btn btn-primary" id="reload-data-btn">再読み込み</button>
+        </section>
+
+        <!-- 1. 学習する -->
+        <section class="view-section" id="view-study" hidden>
+          <div class="control-bar study-controls">
+            <div class="segmented-control" role="tablist" aria-label="語彙の種類">
+              <button type="button" class="seg-btn is-active" data-study-kind="word" role="tab" aria-selected="true">単語</button>
+              <button type="button" class="seg-btn" data-study-kind="idiom" role="tab" aria-selected="false">熟語</button>
+              <button type="button" class="seg-btn" data-study-kind="phrasal" role="tab" aria-selected="false">群動詞</button>
+            </div>
+            <div class="control-group-inline">
+              <label class="field-inline">
+                <span class="field-label">学習レベル</span>
+                <select id="study-level-select" class="select-input">
+                  <option value="foundation">基礎</option>
+                  <option value="standard">標準</option>
+                  <option value="advanced">発展</option>
+                  <option value="challenge">難関</option>
+                </select>
+              </label>
+              <label class="field-inline">
+                <span class="field-label">音声速度</span>
+                <select id="study-rate-select" class="select-input">
+                  <option value="0.75">0.75×</option>
+                  <option value="1" selected>1.0×</option>
+                  <option value="1.25">1.25×</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <article class="card study-card" id="study-card" aria-live="polite">
+            <div class="study-card-top">
+              <div class="study-badges">
+                <span class="rank-badge" id="card-rank">#1</span>
+                <span class="badge badge-level" id="card-level">基礎</span>
+                <span class="badge badge-kind" id="card-kind-meta">名詞</span>
+                <span class="badge badge-known" id="card-known-badge" hidden>習得済み</span>
+              </div>
+              <button type="button" class="icon-toggle-btn" id="card-favorite-btn" aria-pressed="false" title="お気に入り">
+                <span class="star-glyph" aria-hidden="true">☆</span>
+                <span class="btn-text">お気に入り</span>
+              </button>
+            </div>
+
+            <div class="headword-block">
+              <div class="headword-row">
+                <h3 class="headword" id="card-word"></h3>
+                <button type="button" class="btn btn-audio" id="card-speak-word-btn" aria-label="見出し語を読み上げる">
+                  <span aria-hidden="true">🔊</span> 発音
+                </button>
+              </div>
+              <p class="ipa-line" id="card-ipa" hidden></p>
+            </div>
+
+            <div class="meaning-block">
+              <p class="section-caption">日本語の意味</p>
+              <p class="meaning-text" id="card-meaning"></p>
+            </div>
+
+            <div class="example-block">
+              <div class="example-head">
+                <p class="section-caption">英文例</p>
+                <div class="example-tools">
+                  <button type="button" class="btn btn-subtle btn-sm" id="card-speak-example-btn" aria-label="英文例を読み上げる">
+                    <span aria-hidden="true">🔊</span> 例文再生
+                  </button>
+                  <button type="button" class="btn btn-subtle btn-sm" id="card-toggle-translation-btn">
+                    和訳を隠す
+                  </button>
+                </div>
+              </div>
+              <p class="example-text" id="card-example"></p>
+              <p class="source-meta" id="card-example-source" hidden></p>
+
+              <div class="translation-wrap" id="card-translation-wrap">
+                <p class="translation-text" id="card-translation"></p>
+                <p class="source-meta" id="card-translation-source" hidden></p>
+              </div>
+            </div>
+
+            <div class="study-actions">
+              <button type="button" class="btn btn-secondary" id="card-prev-btn">前の単語</button>
+              <button type="button" class="btn btn-primary" id="card-known-btn">覚えた</button>
+              <button type="button" class="btn btn-secondary" id="card-next-btn">次の単語</button>
+            </div>
+          </article>
+        </section>
+
+        <!-- 2. 聞き流し -->
+        <section class="view-section" id="view-listening" hidden>
+          <div class="card panel-card">
+            <h3 class="panel-title">聞き流し設定</h3>
+            <div class="form-grid listening-form-grid">
+              <label class="field-stack">
+                <span class="field-label">種類</span>
+                <select id="listen-kind-select" class="select-input">
+                  <option value="word" selected>単語</option>
+                  <option value="idiom">熟語</option>
+                  <option value="phrasal">群動詞</option>
+                  <option value="all">すべて</option>
+                </select>
+              </label>
+              <label class="field-stack">
+                <span class="field-label">レベル</span>
+                <select id="listen-level-select" class="select-input">
+                  <option value="all" selected>すべてのレベル</option>
+                  <option value="foundation">基礎</option>
+                  <option value="standard">標準</option>
+                  <option value="advanced">発展</option>
+                  <option value="challenge">難関</option>
+                </select>
+              </label>
+              <label class="field-stack">
+                <span class="field-label">再生速度</span>
+                <select id="listen-rate-select" class="select-input">
+                  <option value="0.75">0.75×</option>
+                  <option value="1" selected>1.0×</option>
+                  <option value="1.25">1.25×</option>
+                  <option value="1.5">1.5×</option>
+                </select>
+              </label>
+              <label class="field-stack">
+                <span class="field-label">開始位置 <span class="field-hint" id="listen-range-hint">(1〜10,000)</span></span>
+                <input type="number" id="listen-start-input" class="text-input" min="1" max="10000" value="1">
+              </label>
+            </div>
+            <div class="checkbox-row">
+              <label class="check-label">
+                <input type="checkbox" id="listen-meaning-check" checked>
+                <span>主な意味</span>
+              </label>
+              <label class="check-label">
+                <input type="checkbox" id="listen-example-check" checked>
+                <span>英文例</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="notice-banner" id="listen-notice" role="status" aria-live="polite" hidden></div>
+
+          <article class="card listening-player-card" id="listen-player-card">
+            <div class="listening-status-row">
+              <span class="badge badge-status" id="listen-status-badge">待機中</span>
+              <span class="listening-position" id="listen-position">0 / 0</span>
+            </div>
+
+            <div class="listening-display" id="listen-display">
+              <div class="listening-badges">
+                <span class="badge badge-kind" id="listen-item-kind"></span>
+                <span class="badge badge-level" id="listen-item-level"></span>
+              </div>
+              <p class="headword listening-headword" id="listen-word">—</p>
+              <p class="listening-meaning" id="listen-meaning"></p>
+              <p class="listening-example" id="listen-example"></p>
+            </div>
+
+            <div class="listening-empty" id="listen-empty" hidden>
+              絞り込んだ条件に一致する項目はありません。
+            </div>
+
+            <div class="listening-controls">
+              <button type="button" class="btn btn-primary" id="listen-play-btn">再生</button>
+              <button type="button" class="btn btn-secondary" id="listen-pause-btn" disabled>一時停止</button>
+              <button type="button" class="btn btn-secondary" id="listen-stop-btn" disabled>停止</button>
+              <button type="button" class="btn btn-subtle" id="listen-prev-btn">前へ</button>
+              <button type="button" class="btn btn-subtle" id="listen-next-btn">次へ</button>
+            </div>
+          </article>
+        </section>
+
+        <!-- 3. 4択テスト -->
+        <section class="view-section" id="view-quiz" hidden>
+          <!-- 出題設定 -->
+          <div class="card panel-card" id="quiz-setup-panel">
+            <h3 class="panel-title">4択テストの設定</h3>
+            <div class="notice-banner is-warning" id="quiz-setup-message" role="alert" hidden></div>
+            <div class="form-grid quiz-form-grid">
+              <label class="field-stack">
+                <span class="field-label">種類</span>
+                <select id="quiz-kind-select" class="select-input">
+                  <option value="all" selected>すべて</option>
+                  <option value="word">単語</option>
+                  <option value="idiom">熟語</option>
+                  <option value="phrasal">群動詞</option>
+                </select>
+              </label>
+              <label class="field-stack">
+                <span class="field-label">レベル</span>
+                <select id="quiz-level-select" class="select-input">
+                  <option value="all" selected>すべてのレベル</option>
+                  <option value="foundation">基礎</option>
+                  <option value="standard">標準</option>
+                  <option value="advanced">発展</option>
+                  <option value="challenge">難関</option>
+                </select>
+              </label>
+              <label class="field-stack">
+                <span class="field-label">問題数 <span class="field-hint" id="quiz-count-hint">(1〜100)</span></span>
+                <input type="number" id="quiz-count-input" class="text-input" min="1" max="100" value="10">
+              </label>
+            </div>
+            <p class="candidate-summary" id="quiz-candidate-summary"></p>
+            <div class="panel-actions">
+              <button type="button" class="btn btn-primary" id="quiz-start-btn">テストを開始</button>
+            </div>
+          </div>
+
+          <!-- 出題中 -->
+          <article class="card quiz-active-card" id="quiz-active-panel" hidden>
+            <div class="quiz-top-row">
+              <div class="quiz-top-badges">
+                <span class="badge badge-status" id="quiz-mode-badge">通常テスト</span>
+                <span class="badge badge-kind" id="quiz-q-kind"></span>
+                <span class="badge badge-level" id="quiz-q-level"></span>
+              </div>
+              <span class="quiz-progress" id="quiz-progress">1 / 10</span>
+            </div>
+
+            <div class="quiz-prompt-block">
+              <p class="section-caption">正しい日本語の意味を選んでください</p>
+              <h3 class="headword quiz-headword" id="quiz-word"></h3>
+            </div>
+
+            <div class="quiz-choices" id="quiz-choices" role="group" aria-label="4択の選択肢"></div>
+
+            <div class="quiz-feedback" id="quiz-feedback" aria-live="polite" hidden>
+              <p class="quiz-feedback-title" id="quiz-feedback-title"></p>
+              <p class="quiz-feedback-detail" id="quiz-feedback-detail"></p>
+            </div>
+
+            <div class="quiz-footer-actions">
+              <button type="button" class="btn btn-subtle" id="quiz-abort-btn">設定に戻る</button>
+              <button type="button" class="btn btn-primary" id="quiz-next-btn" hidden>次の問題</button>
+            </div>
+          </article>
+
+          <!-- 結果画面 -->
+          <article class="card quiz-result-card" id="quiz-result-panel" hidden>
+            <div class="result-header">
+              <span class="badge badge-status" id="quiz-result-mode-badge">通常テスト結果</span>
+              <h3 class="result-score" id="quiz-result-score">0 / 10 問正解</h3>
+              <p class="result-sub" id="quiz-result-sub"></p>
+            </div>
+
+            <div class="result-wrong-section" id="quiz-result-wrong-section">
+              <h4 class="subsection-title">間違えた問題</h4>
+              <ul class="result-wrong-list" id="quiz-result-wrong-list"></ul>
+            </div>
+
+            <p class="result-perfect-msg" id="quiz-result-perfect" hidden>
+              全問正解です。素晴らしい結果です！
+            </p>
+
+            <div class="panel-actions">
+              <button type="button" class="btn btn-primary" id="quiz-retry-btn">同じ条件でもう一度</button>
+              <button type="button" class="btn btn-secondary" id="quiz-back-setup-btn">設定に戻る</button>
+              <button type="button" class="btn btn-subtle" id="quiz-goto-review-btn">復習画面を見る</button>
+            </div>
+          </article>
+        </section>
+
+        <!-- 4. 単語一覧 -->
+        <section class="view-section" id="view-list" hidden>
+          <div class="card panel-card list-filter-card">
+            <div class="form-grid list-filter-grid">
+              <label class="field-stack search-field">
+                <span class="field-label">検索（見出し・日本語の意味）</span>
+                <input type="search" id="list-search-input" class="text-input" placeholder="例: look for / ＬＯＯＫ 探す / 環境">
+              </label>
+              <label class="field-stack">
+                <span class="field-label">種類</span>
+                <select id="list-kind-select" class="select-input">
+                  <option value="all" selected>すべて</option>
+                  <option value="word">単語</option>
+                  <option value="idiom">熟語</option>
+                  <option value="phrasal">群動詞</option>
+                </select>
+              </label>
+              <label class="field-stack">
+                <span class="field-label">レベル</span>
+                <select id="list-level-select" class="select-input">
+                  <option value="all" selected>すべてのレベル</option>
+                  <option value="foundation">基礎</option>
+                  <option value="standard">標準</option>
+                  <option value="advanced">発展</option>
+                  <option value="challenge">難関</option>
+                </select>
+              </label>
+            </div>
+            <div class="list-meta-row">
+              <p class="result-count" id="list-result-count">0 件</p>
+            </div>
+          </div>
+
+          <div class="card list-card">
+            <div class="empty-state" id="list-empty-state" hidden>
+              条件に一致する語彙が見つかりませんでした。検索語や絞り込み条件を変えてみてください。
+            </div>
+            <ul class="vocab-list" id="vocab-list"></ul>
+            <div class="pagination-bar" id="list-pagination" hidden>
+              <button type="button" class="btn btn-secondary btn-sm" id="list-prev-page">前のページ</button>
+              <span class="page-indicator" id="list-page-indicator">1 / 1</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="list-next-page">次のページ</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. 復習 -->
+        <section class="view-section" id="view-review" hidden>
+          <div class="card panel-card">
+            <div class="review-section-head">
+              <div>
+                <h3 class="panel-title">間違えた問題 <span class="count-chip" id="review-missed-total">0件</span></h3>
+                <p class="section-helper">新しく間違えた順に表示します。復習テストで正解すると一覧から外れます。</p>
+              </div>
+              <div class="review-quiz-launch">
+                <label class="field-inline">
+                  <span class="field-label">出題数</span>
+                  <input type="number" id="review-quiz-count-input" class="text-input input-compact" min="1" max="100" value="10">
+                </label>
+                <button type="button" class="btn btn-primary" id="review-start-quiz-btn" disabled>間違えた問題を解く</button>
+              </div>
+            </div>
+
+            <div class="empty-state" id="review-missed-empty">
+              復習待ちの誤答はありません。4択テストで間違えた問題がここに記録されます。
+            </div>
+            <ul class="vocab-list" id="review-missed-list"></ul>
+            <div class="load-more-wrap" id="review-missed-more-wrap" hidden>
+              <button type="button" class="btn btn-secondary" id="review-missed-more-btn">さらに表示</button>
+            </div>
+          </div>
+
+          <div class="card panel-card">
+            <div class="review-section-head">
+              <h3 class="panel-title">学習カード</h3>
+              <div class="segmented-control" role="tablist" aria-label="復習カード表示切り替え">
+                <button type="button" class="seg-btn is-active" id="review-tab-favorites" data-review-tab="favorites" role="tab" aria-selected="true">
+                  保存したカード (<span id="review-fav-count">0</span>)
+                </button>
+                <button type="button" class="seg-btn" id="review-tab-known" data-review-tab="known" role="tab" aria-selected="false">
+                  習得済みのカード (<span id="review-known-count">0</span>)
+                </button>
+              </div>
+            </div>
+
+            <div class="empty-state" id="review-cards-empty" hidden>
+              保存したカードはまだありません。学習カードや単語一覧から☆を押して追加できます。
+            </div>
+            <ul class="vocab-list" id="review-cards-list"></ul>
+            <div class="pagination-bar" id="review-cards-pagination" hidden>
+              <button type="button" class="btn btn-secondary btn-sm" id="review-cards-prev">前のページ</button>
+              <span class="page-indicator" id="review-cards-page-indicator">1 / 1</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="review-cards-next">次のページ</button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="mobile-footer">
+        <a href="about.html" class="about-link">出典・利用条件</a>
+      </footer>
+    </div>
+  </div>
+
+  <script defer src="data/expressions.js"></script>
+  <script defer src="listening.js"></script>
+  <script defer src="quiz.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>
