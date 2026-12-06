@@ -290,13 +290,13 @@
 
     const parsed = parseInt(els.countInput.value, 10);
     if (!Number.isFinite(parsed) || parsed < 1 || parsed > maxCount) {
-      showSetupMessage(`問題数は 1〜${maxCount} の整数で指定してください。`);
+      showSetupMessage(`問題数は 1〜${maxCount} の整数で指定`);
       return;
     }
 
     const questions = buildQuestions(pool, parsed);
     if (!questions) {
-      showSetupMessage('指定した条件では重複のない4択問題を十分に作成できませんでした。範囲や問題数を調整してください。');
+      showSetupMessage('条件に合う重複なしの4択問題が足りない。範囲か問題数を調整');
       showQuizScreen('setup');
       return;
     }
@@ -329,7 +329,7 @@
     if (!questions) {
       app.switchView('quiz');
       showQuizScreen('setup');
-      showSetupMessage('復習テストの選択肢を十分に組み立てられませんでした。問題数を減らして再度お試しください。');
+      showSetupMessage('復習テストの選択肢が足りない。問題数を減らして再試行');
       return;
     }
 
@@ -659,8 +659,8 @@
       els.reviewCardsEmpty.hidden = false;
       els.reviewCardsEmpty.textContent =
         ui.reviewTab === 'favorites'
-          ? '保存したカードはまだありません。学習カードや単語一覧から☆を押して追加できます。'
-          : '習得済みのカードはまだありません。学習カードで「覚えた」を押すとここに表示されます。';
+          ? '保存したカードなし。学習カードや単語一覧の☆で追加'
+          : '習得済みのカードなし。学習カードの「覚えた」で追加される';
       els.reviewCardsPagination.hidden = true;
       return;
     }

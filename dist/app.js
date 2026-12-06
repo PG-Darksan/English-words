@@ -866,11 +866,11 @@
 
     const res = await fetch('data/words.json');
     if (!res.ok) {
-      throw new Error(`words.json の取得に失敗しました (HTTP ${res.status})`);
+      throw new Error(`words.json を取得できなかった (HTTP ${res.status})`);
     }
     const json = await res.json();
     if (!Array.isArray(json)) {
-      throw new Error('単語データ（words.json）の形式が正しくありません。');
+      throw new Error('単語データ（words.json）の形式が不正');
     }
     return json;
   }
@@ -880,7 +880,7 @@
       await loadScriptTag('data/expressions.js');
     }
     if (!Array.isArray(global.EIJUKU_EXPRESSIONS)) {
-      throw new Error('熟語・群動詞データ（expressions.js）を読み込めませんでした。');
+      throw new Error('熟語・群動詞データ（expressions.js）を読み込めなかった');
     }
     return global.EIJUKU_EXPRESSIONS;
   }

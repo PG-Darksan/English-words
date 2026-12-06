@@ -162,7 +162,7 @@
     els.nextBtn.disabled = !hasItems || state.currentIndex >= total - 1;
 
     if (!speechOk && hasItems) {
-      showNotice('このブラウザーでは音声読み上げ機能を利用できません。語彙の表示と移動のみ利用できます。', 'warning');
+      showNotice('このブラウザーは音声読み上げに非対応。語彙の表示と移動のみ可能', 'warning');
     }
   }
 
@@ -210,18 +210,18 @@
     render();
     if (state.japaneseSkipped) {
       showNotice(
-        '日本語の音声を利用できなかったため主な意味を省略し、範囲の最後まで再生を完了しました。「再生」で設定した開始位置からもう一度再生できます。',
+        '日本語の音声が使えず主な意味を省略し、範囲の最後まで再生した。「再生」で開始位置から再度再生できる',
         'warning'
       );
     } else {
-      showNotice('範囲の最後まで再生を完了しました。「再生」で設定した開始位置からもう一度再生できます。');
+      showNotice('範囲の最後まで再生した。「再生」で開始位置から再度再生できる');
     }
   }
 
   function handleJapaneseUnavailable(token) {
     if (token !== state.playbackToken || state.status !== 'playing') return;
     state.japaneseSkipped = true;
-    showNotice('日本語の音声を利用できないため、主な意味の読み上げを省略して英語を続けます。', 'warning');
+    showNotice('日本語の音声が使えないため、主な意味の読み上げを省略して英語を続ける', 'warning');
     // Immediately advance past 'meaning' to 'example' (if enabled) or next item
     if (state.speakExample) {
       state.currentPart = 'example';
@@ -244,7 +244,7 @@
       state.status = 'completed';
       state.currentPart = 'word';
       render();
-      showNotice('日本語の音声を利用できなかったため主な意味を省略し、範囲の最後まで再生を完了しました。');
+      showNotice('日本語の音声が使えず主な意味を省略し、範囲の最後まで再生した');
     }
   }
 
@@ -253,7 +253,7 @@
     cancelSpeech();
     state.status = 'paused';
     render();
-    showNotice(message || '英語の読み上げでエラーが発生しました。「再開」ボタンで続きから再生できます。', 'error');
+    showNotice(message || '英語の読み上げでエラー。「再開」で続きから再生できる', 'error');
   }
 
   function speakCurrentPart(token) {
@@ -322,7 +322,7 @@
       if (part === 'meaning') {
         handleJapaneseUnavailable(token);
       } else {
-        handleEnglishFailure(token, '音声の開始を確認できなかったため一時停止しました。「再開」ボタンでやり直せます。');
+        handleEnglishFailure(token, '音声の開始を確認できず一時停止。「再開」でやり直せる');
       }
     }, START_TIMEOUT_MS);
 
@@ -361,7 +361,7 @@
       if (part === 'meaning') {
         handleJapaneseUnavailable(token);
       } else {
-        handleEnglishFailure(token, '英語の音声再生でエラーが発生しました。「再開」ボタンで続きから再生できます。');
+        handleEnglishFailure(token, '英語の音声再生でエラー。「再開」で続きから再生できる');
       }
     };
 
