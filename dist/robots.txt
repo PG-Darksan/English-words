@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://pg-darksan.github.io/English-words/sitemap.xml
