@@ -3,8 +3,6 @@
   'use strict';
 
   const STUDY_STORAGE_KEY = 'eijuku-study-v1';
-  const PROMO_STORAGE_KEY = 'eijuku-promo-v1';
-  const PROMO_DISMISS_MS = 6 * 60 * 60 * 1000; // 6 hours
   const LIST_PAGE_SIZE = 25;
   const VALID_LEVELS = new Set(['foundation', 'standard', 'advanced', 'challenge']);
   const SILENT_WAV_DATA_URI =
@@ -89,7 +87,6 @@
     audioPlaySeq: 0,
     audioUrlCache: new Map(),
     audioUrlPending: new Map(),
-    promoReopenTimer: null,
   };
 
   let els = {};
@@ -229,7 +226,7 @@
     });
   }
 
-  // Promo ad dismiss state (reappears automatically after 6 hours)
+  // Promo ad (末尾の 1 枠)
   function setPromoAdsVisible(visible) {
     if (!els.promoAdWraps) return;
     els.promoAdWraps.forEach((wrap) => {
@@ -237,41 +234,8 @@
     });
   }
 
-  function schedulePromoReappear(delayMs) {
-    if (state.promoReopenTimer !== null) {
-      clearTimeout(state.promoReopenTimer);
-      state.promoReopenTimer = null;
-    }
-    if (delayMs <= 0) {
-      setPromoAdsVisible(true);
-      return;
-    }
-    state.promoReopenTimer = setTimeout(() => {
-      state.promoReopenTimer = null;
-      setPromoAdsVisible(true);
-    }, delayMs);
-  }
-
   function initPromoAds() {
-    const saved = readStorage(PROMO_STORAGE_KEY);
-    const dismissedUntil =
-      saved && typeof saved === 'object' && typeof saved.dismissedUntil === 'number'
-        ? saved.dismissedUntil
-        : 0;
-    const remaining = dismissedUntil - Date.now();
-    if (remaining > 0) {
-      setPromoAdsVisible(false);
-      schedulePromoReappear(remaining);
-    } else {
-      setPromoAdsVisible(true);
-    }
-  }
-
-  function dismissPromoAds() {
-    const dismissedUntil = Date.now() + PROMO_DISMISS_MS;
-    writeStorage(PROMO_STORAGE_KEY, { dismissedUntil });
-    setPromoAdsVisible(false);
-    schedulePromoReappear(PROMO_DISMISS_MS);
+    setPromoAdsVisible(true);
   }
 
   // Speech Synthesis & Mobile Audio Helpers
@@ -1540,10 +1504,6 @@
       btn.addEventListener('click', toggleAutoSpeak);
     });
 
-    els.promoCloseBtns.forEach((btn) => {
-      btn.addEventListener('click', dismissPromoAds);
-    });
-
     els.reloadDataBtn.addEventListener('click', () => {
       loadAllData();
     });
@@ -1735,7 +1695,6 @@
       navItems: Array.from(document.querySelectorAll('.nav-item[data-view]')),
       autoSpeakBtns: Array.from(document.querySelectorAll('.auto-speak-toggle')),
       promoAdWraps: Array.from(document.querySelectorAll('.promo-ad-wrap')),
-      promoCloseBtns: Array.from(document.querySelectorAll('.promo-ad-close')),
 
       views: {
         study: document.getElementById('view-study'),
